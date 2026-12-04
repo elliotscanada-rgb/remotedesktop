@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: rdp-central
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm install
+    startCommand: node meshcentral.js --datapath /var/data --port $PORT --tlsoffload 0.0.0.0/0 --sessionkey $SESSION_KEY --cert $RENDER_EXTERNAL_HOSTNAME
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_KEY
+        generateValue: true
+    disk:
+      name: rdp-central-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" dir="{{dir}}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta content="text/html;charset=utf-8" http-equiv="Content-Type" />
+    <meta name="viewport" content="user-scalable=1.0,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="robots" content="noindex,nofollow">
+    <link type="text/css" href="styles/style.css" media="screen" rel="stylesheet" title="CSS" />
+    {{{customCSSTags}}}
+    <link rel="apple-touch-icon" href="/favicon-303x303.png" />
+    <title>{{{pageTitle}}}</title>
+    <style>
+        :root {
+            --brand-primary: #0d47a1;
+            --brand-secondary: #1565c0;
+            --brand-accent: #1976d2;
+            --brand-light: #e3f2fd;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #0d47a1 0%, #1976d2 50%, #42a5f5 100%);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .help-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+            max-width: 500px;
+            width: 90%;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .brand-header {
+            margin-bottom: 24px;
+        }
+
+        .brand-logo {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+        }
+
+        .brand-icon {
+            background: linear-gradient(135deg, var(--brand-primary), var(--brand-accent));
+            color: white;
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+        }
+
+        .brand-name {
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--brand-primary);
+            letter-spacing: -0.5px;
+        }
+
+        .brand-name span {
+            color: var(--brand-accent);
+        }
+        
+        .logo {
+            margin-bottom: 20px;
+        }
+        
+        .logo img {
+            max-width: 150px;
+            height: auto;
+        }
+        
+        h1 {
+            color: #1a1a2e;
+            font-size: 26px;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+        
+        .subtitle {
+            color: #555;
+            font-size: 15px;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+        
+        .help-icon {
+            font-size: 70px;
+            margin-bottom: 16px;
+        }
+        
+        .download-button {
+            background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-accent) 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            padding: 18px 50px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 18px rgba(13, 71, 161, 0.45);
+            transition: all 0.3s ease;
+            width: 100%;
+            max-width: 350px;
+            margin: 10px auto;
+            display: block;
+        }
+        
+        .download-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 24px rgba(13, 71, 161, 0.6);
+        }
+        
+        .download-button:active {
+            transform: translateY(0);
+        }
+        
+        .steps {
+            margin-top: 36px;
+            text-align: left;
+            background: var(--brand-light);
+            border-radius: 12px;
+            padding: 20px;
+            border-left: 4px solid var(--brand-accent);
+        }
+        
+        .step {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 15px;
+        }
+        
+        .step-number {
+            background: linear-gradient(135deg, var(--brand-primary), var(--brand-accent));
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 15px;
+            flex-shrink: 0;
+        }
+        
+        .step-text {
+            color: #333;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        
+        .status-message {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+        
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status-message.info {
+            background: var(--brand-light);
+            color: #0c3c6e;
+            border: 1px solid #90caf9;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #aaa;
+        }
+        
+        .spinner {
+            border: 3px solid #e3f2fd;
+            border-top: 3px solid var(--brand-accent);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+            display: none;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="help-container">
+        <div class="brand-header">
+            <a href="#" class="brand-logo">
+                <div class="brand-icon">🖥️</div>
+                <div class="brand-name">RDP <span>Central</span></div>
+            </a>
+        </div>
+        
+        <div class="help-icon">🛠️</div>
+        
+        <h1 id="mainTitle">{{{strings.title}}}</h1>
+        <p class="subtitle" id="subtitle">{{{strings.subtitle}}}</p>
+        
+        <button id="downloadBtn" class="download-button" onclick="downloadHelper()">
+            {{{strings.downloadButton}}}
+        </button>
+        
+        <div class="spinner" id="spinner"></div>
+        
+        <div class="status-message" id="statusMessage"></div>
+        
+        <div class="steps" id="stepsContainer">
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-text">{{{strings.step1}}}</div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-text">{{{strings.step2}}}</div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-text">{{{strings.step3}}}</div>
+            </div>
+        </div>
+        
+        <div class="footer">
+            {{{strings.footer}}}
+        </div>
+    </div>
+    
+    <script>
+        'use strict';
+        
+        var token = '{{{token}}}';
+        var downloadUrl = '{{{downloadUrl}}}';
+        var expiresAt = parseInt('{{{expiresAt}}}');
+        var customerName = decodeURIComponent('{{{customerName}}}');
+        
+        function downloadHelper() {
+            var btn = document.getElementById('downloadBtn');
+            var spinner = document.getElementById('spinner');
+            var statusMsg = document.getElementById('statusMessage');
+            
+            // Check if link expired
+            if (expiresAt > 0 && Date.now() > expiresAt) {
+                showStatus('error', '{{{strings.expired}}}');
+                btn.disabled = true;
+                return;
+            }
+            
+            // Show downloading state
+            btn.textContent = '{{{strings.downloading}}}';
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            
+            // Track download start
+            trackEvent('download_started');
+            
+            // Trigger download
+            window.location.href = downloadUrl;
+            
+            // After 2 seconds, show next steps
+            setTimeout(function() {
+                spinner.style.display = 'none';
+                btn.style.display = 'none';
+                document.getElementById('mainTitle').textContent = '{{{strings.downloadedTitle}}}';
+                document.getElementById('subtitle').textContent = '{{{strings.downloadedSubtitle}}}';
+                showStatus('info', '{{{strings.downloadedInfo}}}');
+                
+                // Start checking for connection
+                setTimeout(checkConnection, 5000);
+            }, 2000);
+        }
+        
+        function checkConnection() {
+            trackEvent('checking_connection');
+            
+            fetch('/customerhelp/status?token=' + encodeURIComponent(token))
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
+                    if (data.connected) {
+                        showStatus('success', '{{{strings.connected}}}');
+                        document.getElementById('mainTitle').textContent = '{{{strings.connectedTitle}}}';
+                        document.getElementById('subtitle').textContent = '{{{strings.connectedSubtitle}}}';
+                        document.getElementById('stepsContainer').style.display = 'none';
+                    } else {
+                        // Check again in 5 seconds
+                        setTimeout(checkConnection, 5000);
+                    }
+                })
+                .catch(function(err) {
+                    // Check again in 5 seconds
+                    setTimeout(checkConnection, 5000);
+                });
+        }
+        
+        function showStatus(type, message) {
+            var statusMsg = document.getElementById('statusMessage');
+            statusMsg.className = 'status-message ' + type;
+            statusMsg.textContent = message;
+            statusMsg.style.display = 'block';
+        }
+        
+        function trackEvent(eventName) {
+            try {
+                fetch('/customerhelp/track', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: token, event: eventName, timestamp: Date.now() })
+                });
+            } catch (e) {}
+        }
+        
+        // Track page load
+        trackEvent('page_loaded');
+    </script>
+</body>
+</html>
