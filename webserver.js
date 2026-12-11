@@ -10482,6 +10482,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var jsTags = '';
         
         jsTags += '<script keeplink=1 type="text/javascript" src="scripts/custom.js"></script>\n    ';
+
+        // Inject RDP Central admin panel script on the main dashboard pages only
+        var adminTemplates = ['default', 'default3', 'default-mobile'];
+        if (adminTemplates.indexOf(currentTemplate) >= 0) {
+            jsTags += '<script keeplink=1 type="text/javascript" src="scripts/customer-help-admin.js"></script>\n    ';
+        }
         
         if (customFilesObject) {
             if (Array.isArray(customFilesObject)) {
