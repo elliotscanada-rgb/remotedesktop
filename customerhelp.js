@@ -111,7 +111,7 @@ module.exports.CreateCustomerHelpModule = function (parent) {
     obj.parent = parent;
     obj.db = parent.db;
 
-    // Active sessions: token -> { customerName, meshid, createdAt, expiresAt, lang, connected, nodeId }
+    // Active sessions: token -> { customerName, meshid, createdAt, expiresAt, lang, connected, nodeId, events }
     obj.activeSessions = {};
 
     // Cleanup expired tokens every 10 minutes
@@ -119,7 +119,6 @@ module.exports.CreateCustomerHelpModule = function (parent) {
         const now = Date.now();
         for (var token in obj.activeSessions) {
             const session = obj.activeSessions[token];
-            // Remove if expired and not connected, or expired more than 24h ago even if connected
             if (session.expiresAt > 0) {
                 if (!session.connected && now > session.expiresAt) {
                     delete obj.activeSessions[token];
@@ -132,11 +131,6 @@ module.exports.CreateCustomerHelpModule = function (parent) {
 
     /**
      * Generate a new customer help token
-     * @param {string} meshid - The mesh/device group ID to put the customer in
-     * @param {string} customerName - Customer name or identifier
-     * @param {string} lang - Language code (en, fr, ar, es, pt)
-     * @param {number} expiresInHours - How many hours before link expires (0 = never)
-     * @returns {object} { token, url }
      */
     obj.generateToken = function (meshid, customerName, lang, expiresInHours) {
         const token = crypto.randomBytes(24).toString('hex');
@@ -163,7 +157,8 @@ module.exports.CreateCustomerHelpModule = function (parent) {
             createdAt: Date.now(),
             expiresAt: expiresAt,
             connected: false,
-            nodeId: null
+            nodeId: null,
+            events: []
         });
 
         return token;
@@ -181,13 +176,15 @@ module.exports.CreateCustomerHelpModule = function (parent) {
         obj.db.Get('customerhelp-' + token, function (err, docs) {
             if (err || !docs || docs.length === 0) { callback('Invalid token', null); return; }
             var session = docs[0];
+            // Ensure events array always exists (may be missing on older DB records)
+            if (!Array.isArray(session.events)) { session.events = []; }
             obj.activeSessions[token] = session; // Cache in memory
             callback(null, session);
         });
     };
 
     /**
-     * Mark a session as connected (called when agent connects and we match it to a token)
+     * Mark a session as connected
      */
     obj.markConnected = function (token, nodeId) {
         if (!obj.activeSessions[token]) return;
@@ -231,40 +228,41 @@ module.exports.CreateCustomerHelpModule = function (parent) {
      */
     obj.trackEvent = function (token, eventName, timestamp) {
         if (!obj.activeSessions[token]) return;
-        obj.activeSessions[token].events = obj.activeSessions[token].events || [];
+        if (!Array.isArray(obj.activeSessions[token].events)) { obj.activeSessions[token].events = []; }
         obj.activeSessions[token].events.push({ e: eventName, t: timestamp || Date.now() });
     };
 
     /**
-     * Setup HTTP routes for customer help
-     * Called by webserver.js via setupHTTPHandlers
+     * Setup HTTP routes for customer help.
+     * Called by webserver.js via setupHTTPHandlers.
+     * @param {object} app - Express app
+     * @param {object} webserver - MeshCentral webserver object (obj in webserver.js)
      */
     obj.setupRoutes = function (app, webserver) {
-        const express = require('express');
+        // Use the bodyParser already loaded by webserver — no need to re-require express
+        const jsonParser = webserver.bodyParser.json();
 
-        // GET /customerhelp/:token  - Customer landing page
+        // GET /customerhelp/:token  — Customer landing page
         app.get('*/customerhelp/:token', function (req, res) {
             obj.handleHelpPage(req, res, webserver);
         });
 
-        // GET /customerhelp/status?token=XXX  - Check if agent connected (polled by customer page)
+        // GET /customerhelp/status?token=XXX  — Polled by customer page to detect connection
         app.get('*/customerhelp/status', function (req, res) {
             obj.handleStatusCheck(req, res);
         });
 
-        // POST /customerhelp/track  - Track customer events
-        app.post('*/customerhelp/track', express.json(), function (req, res) {
+        // POST /customerhelp/track  — Track customer events (page_loaded, download_started, etc.)
+        app.post('*/customerhelp/track', jsonParser, function (req, res) {
             obj.handleTrackEvent(req, res);
         });
 
-        // --- Admin API endpoints (require authentication) ---
-
-        // POST /api/customerhelp/generate  - Generate a new invite link
-        app.post('*/api/customerhelp/generate', express.json(), function (req, res) {
+        // POST /api/customerhelp/generate  — Admin: generate a new invite link
+        app.post('*/api/customerhelp/generate', jsonParser, function (req, res) {
             obj.handleGenerateLink(req, res, webserver);
         });
 
-        // GET /api/customerhelp/sessions  - List active sessions
+        // GET /api/customerhelp/sessions  — Admin: list active sessions
         app.get('*/api/customerhelp/sessions', function (req, res) {
             obj.handleListSessions(req, res, webserver);
         });
@@ -291,7 +289,7 @@ module.exports.CreateCustomerHelpModule = function (parent) {
                 return;
             }
 
-            // Determine language (from session, then URL param, then browser header, fallback to en)
+            // Determine language
             var lang = req.query.lang || session.lang || 'en';
             var browserLang = (req.headers['accept-language'] || '').split(',')[0].split('-')[0].toLowerCase();
             if (!translations[lang] && translations[browserLang]) { lang = browserLang; }
@@ -301,21 +299,25 @@ module.exports.CreateCustomerHelpModule = function (parent) {
             var dir = rtlLanguages.indexOf(lang) >= 0 ? 'rtl' : 'ltr';
 
             // Build the Windows agent download URL
-            // We use agent ID 4 (Windows x86-64 service) or 3 (x86-32 fallback)
-            // The meshid is encoded as a cookie by the existing endpoint
-            var domain = webserver.getDomainFromId(session.meshid.split('/')[1]) || { id: '', url: '/' };
-            var meshcookie = parent.encodeCookie({ m: session.meshid.split('/')[2] }, parent.invitationLinkEncryptionKey);
-            var httpsPort = parent.args.aliasport || parent.args.port || 443;
-            var serverName = parent.certificates.CommonName;
+            // meshid format: "mesh/domainId/meshHex"
+            var meshParts = session.meshid.split('/');
+            var domainId = meshParts[1] || '';
+            var domain = webserver.getDomainFromId(domainId) || { id: '', url: '/' };
+            var domainUrl = domain.url || '/';
 
-            // Build the direct Windows 64-bit installer download URL
-            // This embeds the mesh config into the installer on-the-fly using the existing endpoint
-            var downloadUrl = domain.url + 'meshagents?id=4&meshid=' + encodeURIComponent(meshcookie) + '&tag=customer-' + encodeURIComponent(session.customerName.substring(0, 32));
+            // Encode the mesh cookie so the agent installer knows which group to join
+            var meshcookie = null;
+            try {
+                meshcookie = parent.encodeCookie({ m: meshParts[2] }, parent.invitationLinkEncryptionKey);
+            } catch (ex) {
+                parent.debug('customerhelp', 'encodeCookie error: ' + ex);
+                res.status(500).send('<html><body><h2>Server configuration error.</h2></body></html>');
+                return;
+            }
 
-            // Build logo HTML (not used directly since brand header is in template, kept for compatibility)
-            var logoHtml = '<div style="font-size:22px;font-weight:700;color:#0d47a1;">RDP <span style="color:#1976d2">Central</span></div>';
+            // Agent ID 4 = Windows x86-64 service installer
+            var downloadUrl = domainUrl + 'meshagents?id=4&meshid=' + encodeURIComponent(meshcookie) + '&tag=customer-' + encodeURIComponent(session.customerName.substring(0, 32));
 
-            // Render the page
             res.set({ 'Cache-Control': 'no-store' });
             res.render('customer-help', {
                 lang: lang,
@@ -326,7 +328,6 @@ module.exports.CreateCustomerHelpModule = function (parent) {
                 downloadUrl: downloadUrl,
                 expiresAt: session.expiresAt || 0,
                 customerName: encodeURIComponent(session.customerName),
-                logoHtml: logoHtml,
                 customCSSTags: '',
                 customJSTags: ''
             });
@@ -362,7 +363,6 @@ module.exports.CreateCustomerHelpModule = function (parent) {
 
     /**
      * Admin API: Generate a new customer link
-     * Body: { meshid, customerName, lang, expiresInHours }
      */
     obj.handleGenerateLink = function (req, res, webserver) {
         // Must be authenticated
@@ -371,7 +371,7 @@ module.exports.CreateCustomerHelpModule = function (parent) {
         const body = req.body || {};
         if (!body.meshid) { res.status(400).json({ error: 'meshid is required' }); return; }
 
-        // Validate meshid exists
+        // Validate meshid exists — webserver exposes meshes as obj.meshes
         const mesh = webserver.meshes && webserver.meshes[body.meshid];
         if (!mesh) { res.status(404).json({ error: 'Device group not found' }); return; }
 
@@ -381,12 +381,14 @@ module.exports.CreateCustomerHelpModule = function (parent) {
 
         const token = obj.generateToken(body.meshid, customerName, lang, expiresInHours);
 
-        // Build the URL
-        var domain = parent.config.domains[mesh.domain] || parent.config.domains[''];
+        // Build the public URL
+        var meshParts = body.meshid.split('/');
+        var domainId = meshParts[1] || '';
+        var domain = webserver.getDomainFromId(domainId) || { id: '', url: '/' };
         var domainUrl = domain.url || '/';
-        var httpsPort = parent.args.aliasport || parent.args.port || 443;
-        var serverName = parent.certificates.CommonName;
 
+        var httpsPort = parent.args.aliasport || parent.args.port || 443;
+        var serverName = (parent.certificates && parent.certificates.CommonName) ? parent.certificates.CommonName : 'localhost';
         var portStr = (httpsPort === 443) ? '' : (':' + httpsPort);
         var url = 'https://' + serverName + portStr + domainUrl + 'customerhelp/' + token;
 
@@ -420,7 +422,7 @@ module.exports.CreateCustomerHelpModule = function (parent) {
                 connected: s.connected,
                 nodeId: s.nodeId,
                 connectedAt: s.connectedAt,
-                events: (s.events || []).map(function (e) { return e.e; }) // Just event names, not timestamps
+                events: Array.isArray(s.events) ? s.events.map(function (e) { return e.e; }) : []
             });
         }
 
@@ -436,13 +438,18 @@ module.exports.CreateCustomerHelpModule = function (parent) {
 
     /**
      * Called from meshagent.js when an agent connects.
-     * We try to match the agent's tag to a customer session.
-     * The tag format is: customer-<customerName>
+     * Matches the agent tag to a pending customer session.
+     * Tag format: customer-<customerName>
      */
     obj.onAgentConnect = function (nodeId, tag, meshid) {
         if (!tag || !tag.startsWith('customer-')) return;
 
-        const customerName = decodeURIComponent(tag.substring(9));
+        var customerName;
+        try {
+            customerName = decodeURIComponent(tag.substring(9));
+        } catch (ex) {
+            customerName = tag.substring(9);
+        }
 
         // Find matching session by customerName + meshid
         for (var token in obj.activeSessions) {
@@ -463,8 +470,8 @@ module.exports.CreateCustomerHelpModule = function (parent) {
  * Returns list of supported languages for the admin UI
  */
 module.exports.getSupportedLanguages = function () {
-    return Object.keys(translations).map(function (code) {
-        const names = { en: 'English', fr: 'Français', ar: 'العربية', es: 'Español', pt: 'Português' };
-        return { code: code, name: names[code] || code };
+    var translations_ref = { en: 'English', fr: 'Français', ar: 'العربية', es: 'Español', pt: 'Português' };
+    return Object.keys(translations_ref).map(function (code) {
+        return { code: code, name: translations_ref[code] };
     });
 };
